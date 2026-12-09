@@ -48,7 +48,7 @@ The application provides encrypted password storage, user authentication, secure
 ## 4. Project Structure
 
 ```text
-trustvaultx/
+TrustVaultX/
 │
 ├── client/
 │   ├── public/
@@ -58,13 +58,17 @@ trustvaultx/
 │
 ├── server/
 │   ├── src/
-│   ├── .env
-│   └── package.json
+│   ├── private_uploads/
+│   ├── package.json
+│   └── .env.example
 │
+├── .gitignore
 ├── README.md
 ├── THREATS.md
 └── PROMPTS.md
 ```
+
+**Note:** The actual `server/.env` file contains private configuration and must not be uploaded to GitHub. Create it locally using the example configuration.
 
 ## 5. Installation and Setup
 
@@ -75,13 +79,14 @@ trustvaultx/
 - Visual Studio Code
 - Web browser
 
-### Step 1: Clone or Download the Project
+### Step 1: Clone the Repository
 
-Open the project folder in Visual Studio Code.
+```bash
+git clone https://github.com/shanmukhtellamekala/TrustVaultX.git
+cd TrustVaultX
+```
 
 ### Step 2: Install Backend Dependencies
-
-Open a terminal and navigate to the server folder:
 
 ```bash
 cd server
@@ -90,9 +95,9 @@ npm install
 
 ### Step 3: Configure Environment Variables
 
-Create or update the `.env` file inside the server folder.
+Create a `.env` file inside the `server` folder.
 
-Add the required configuration values using your project's existing variable names:
+Add the required configuration values using the variable names expected by your backend:
 
 ```env
 MONGODB_URI=mongodb://127.0.0.1:27017/trustvaultx
@@ -100,7 +105,7 @@ SESSION_SECRET=your_secure_session_secret
 AUDIT_LOG_SECRET=your_secure_audit_log_secret
 ```
 
-Use strong, randomly generated secrets. Never upload the `.env` file or expose secret values publicly.
+Use strong, randomly generated secrets. Never upload the actual `.env` file or expose secret values publicly.
 
 ### Step 4: Start the Backend
 
@@ -114,7 +119,7 @@ The backend runs on port 5000.
 
 ### Step 5: Install Frontend Dependencies
 
-Open another terminal:
+Open another terminal at the project root and run:
 
 ```bash
 cd client
@@ -158,10 +163,11 @@ http://localhost:5173
 - HMAC-SHA-256 is used to protect the integrity of chained records.
 - Each chained record contains a sequence number and previous-record hash.
 - A verification script checks the chain and detects simulated record tampering.
+- The current write queue serializes audit-log writes within a single Node.js process.
 
 ## 7. Security Testing
 
-The following security checks were performed during development:
+The following manual security checks were performed during development:
 
 1. Login rate-limiting test.
 2. Vault encryption, unlocking, and incorrect-password test.
@@ -175,8 +181,9 @@ Refer to **THREATS.md** for the documented threats, mitigations, and test result
 
 - Add HTTPS for production deployment.
 - Use a shared rate-limiting store for multi-instance deployments.
+- Introduce distributed sequencing or locking for audit-log writes across multiple server instances.
+- Add external audit checkpoints to help detect deletion of the latest audit records.
 - Integrate malware scanning for uploaded documents.
-- Add external audit checkpoints to strengthen audit-log verification.
 - Improve protection against cross-site scripting (XSS).
 - Implement automated security testing and monitoring.
 - Add secure backup and recovery mechanisms.
@@ -185,7 +192,7 @@ Refer to **THREATS.md** for the documented threats, mitigations, and test result
 
 AI assistance was used during project planning, implementation guidance, debugging, security testing guidance, and documentation.
 
-Generated suggestions and code were reviewed and tested during development. Refer to **PROMPTS.md** for AI prompt documentation.
+Relevant suggestions and generated code were reviewed, adapted, and tested during development. **PROMPTS.md** documents the AI-assisted development activities.
 
 ## 10. Conclusion
 
