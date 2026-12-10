@@ -100,12 +100,19 @@ Create a `.env` file inside the `server` folder.
 Add the required configuration values using the variable names expected by your backend:
 
 ```env
-MONGODB_URI=mongodb://127.0.0.1:27017/trustvaultx
+MONGO_URI=mongodb://127.0.0.1:27017/trustvaultx
 SESSION_SECRET=your_secure_session_secret
 AUDIT_LOG_SECRET=your_secure_audit_log_secret
+FRONTEND_URL=https://trustvaultx-1.onrender.com,http://localhost:5173
 ```
 
 Use strong, randomly generated secrets. Never upload the actual `.env` file or expose secret values publicly.
+
+The frontend uses `http://localhost:5000/api` in local development and the deployed backend URL in production by default. Set `VITE_API_URL` to override the complete API base URL (including `/api`).
+
+For the Render frontend static site, add a rewrite rule with source `/*` and destination `/index.html` so direct visits and page refreshes on client routes such as `/login` work. Keep both the deployed frontend origin and any local development origins in the backend's comma-separated `FRONTEND_URL`.
+
+Set `NODE_ENV=production` on the Render backend so session cookies are sent securely over HTTPS.
 
 ### Step 4: Start the Backend
 

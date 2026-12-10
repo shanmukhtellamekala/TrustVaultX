@@ -6,10 +6,10 @@ import {
   uploadDocument,
   getMyDocuments,
   deleteDocument,
-  getDocumentViewUrl,
+  viewDocument,
   shareDocument,
   getSharedWithMe,
-  getDocumentDownloadUrl,
+  downloadDocument,
   getDocumentShares,
   revokeDocumentShare,
 } from "../services/documentService";
@@ -161,6 +161,26 @@ function Documents() {
     }
   };
 
+  // View document with authenticated request
+  const handleView = async (docId) => {
+    try {
+      setMessage("");
+      await viewDocument(docId);
+    } catch (error) {
+      setMessage(error.message || "Unable to view document");
+    }
+  };
+
+  // Download document with authenticated request
+  const handleDownload = async (docId, filename) => {
+    try {
+      setMessage("");
+      await downloadDocument(docId, filename);
+    } catch (error) {
+      setMessage(error.message || "Unable to download document");
+    }
+  };
+
   // Revoke access to a shared document
   const handleRevoke = async (
     documentId,
@@ -259,16 +279,16 @@ function Documents() {
                 </div>
 
                 <div style={styles.actions}>
-                  <a
-                    href={getDocumentViewUrl(doc._id)}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => handleView(doc._id)}
                     style={styles.viewButton}
                   >
                     View
-                  </a>
+                  </button>
 
                   <button
+                    type="button"
                     onClick={() => handleDelete(doc._id)}
                     style={styles.deleteButton}
                   >
@@ -411,23 +431,25 @@ function Documents() {
 
                     <div style={styles.actions}>
                       {share.permission === "view" && (
-                        <a
-                          href={getDocumentViewUrl(doc._id)}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={() => handleView(doc._id)}
                           style={styles.viewButton}
                         >
                           View
-                        </a>
+                        </button>
                       )}
 
                       {share.permission === "download" && (
-                        <a
-                          href={getDocumentDownloadUrl(doc._id)}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleDownload(doc._id, doc.originalName)
+                          }
                           style={styles.shareButton}
                         >
                           Download
-                        </a>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -542,8 +564,10 @@ const styles = {
     background: "#2563eb",
     color: "white",
     padding: "8px 15px",
+    border: "none",
     borderRadius: "5px",
     textDecoration: "none",
+    cursor: "pointer",
   },
 
   deleteButton: {

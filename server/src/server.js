@@ -1,6 +1,14 @@
 
 require("dotenv").config();
 
+const dns = require("node:dns");
+const { isProduction, getCookieOptions } = require("./config/env");
+
+// Fix MongoDB Atlas DNS resolution on local development
+if (!isProduction) {
+  dns.setServers(["8.8.8.8", "1.1.1.1"]);
+}
+
 const express = require("express");
 const session = require("express-session");
 const MongoStore = require("connect-mongo");
@@ -11,11 +19,34 @@ const rateLimit = require("express-rate-limit");
 const connectDB = require("./config/database");
 const authRoutes = require("./routes/auth");
 const documentRoutes = require("./routes/documentRoutes");
+const { getJwtSecret } = require("./utils/jwt");
 
 const app = express();
 
 const PORT = process.env.PORT || 5000;
-const isProduction = process.env.NODE_ENV === "production";
+const allowedOrigins = new Set([
+  "https://trustvaultx-1.onrender.com",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
+  ...(process.env.FRONTEND_URL || "")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter(Boolean)
+]);
+
+const isLocalDevOrigin = (origin) =>
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+  const normalizedOrigin = origin.trim().replace(/\/+$/, "");
+  return (
+    allowedOrigins.has(normalizedOrigin) ||
+    (!isProduction && isLocalDevOrigin(normalizedOrigin))
+  );
+};
 
 // =====================================
 // 1. Validate environment variables
@@ -32,6 +63,8 @@ if (
   throw new Error("SESSION_SECRET must be at least 32 characters");
 }
 
+getJwtSecret();
+
 // Trust proxy when deployed behind a reverse proxy
 if (isProduction) {
   app.set("trust proxy", 1);
@@ -41,12 +74,21 @@ if (isProduction) {
 // 2. Security middleware
 // =====================================
 
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" }
+  })
+);
 
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
-    credentials: true
+    origin(origin, callback) {
+      callback(null, isAllowedOrigin(origin));
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    exposedHeaders: ["Content-Disposition"]
   })
 );
 
@@ -71,11 +113,8 @@ app.use(
     }),
 
     cookie: {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "lax",
-      maxAge: 1000 * 60 * 60 * 8,
-      path: "/"
+      ...getCookieOptions(),
+      maxAge: 1000 * 60 * 60 * 8
     }
   })
 );

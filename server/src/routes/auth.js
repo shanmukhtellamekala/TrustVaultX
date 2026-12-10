@@ -6,6 +6,8 @@ const rateLimit = require("express-rate-limit");
 const User = require("../models/User");
 const requireAuth = require("../middleware/requireAuth");
 const auditLog = require("../utils/auditLog");
+const { getCookieOptions } = require("../config/env");
+const { signAuthToken } = require("../utils/jwt");
 
 const router = express.Router();
 
@@ -161,12 +163,16 @@ router.post("/login", loginLimiter, async (req, res, next) => {
           outcome: "SUCCESS"
         });
 
+        const token = signAuthToken(user);
+
         return res.json({
           message: "Login successful",
+          token,
           user: {
             id: user._id,
             name: user.name,
-            email: user.email
+            email: user.email,
+            role: user.role
           }
         });
       });
@@ -253,15 +259,16 @@ router.get("/me", requireAuth, (req, res) => {
 router.post("/logout", requireAuth, async (req, res, next) => {
   const userId = req.user._id;
 
-  req.session.destroy(async (error) => {
-    if (error) return next(error);
-
-    res.clearCookie("tv.sid", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.COOKIE_SAME_SITE || "lax",
-      path: "/"
+  try {
+    await User.findByIdAndUpdate(userId, {
+      $inc: { tokenVersion: 1 }
     });
+  } catch (error) {
+    return next(error);
+  }
+
+  const finishLogout = async () => {
+    res.clearCookie("tv.sid", getCookieOptions());
 
     await auditLog({
       user: userId,
@@ -273,6 +280,15 @@ router.post("/logout", requireAuth, async (req, res, next) => {
     return res.json({
       message: "Logout successful"
     });
+  };
+
+  if (!req.session) {
+    return finishLogout();
+  }
+
+  req.session.destroy(async (error) => {
+    if (error) return next(error);
+    return finishLogout();
   });
 });
 

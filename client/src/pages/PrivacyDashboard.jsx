@@ -1,5 +1,8 @@
+import { useNavigate } from "react-router-dom";
 
 function PrivacyDashboard() {
+  const navigate = useNavigate();
+
   return (
     <div style={{
       padding: "40px",
@@ -13,7 +16,7 @@ function PrivacyDashboard() {
       <p>Password Manager: Enabled</p>
       <p>Privacy Status: Protected</p>
 
-      <button onClick={() => window.location.href = "/dashboard"}>
+      <button onClick={() => navigate("/dashboard")}>
         Back to Dashboard
       </button>
     </div>

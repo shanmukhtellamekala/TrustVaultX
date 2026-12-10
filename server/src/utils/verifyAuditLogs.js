@@ -1,50 +1,69 @@
 
+const crypto = require("crypto");
+const mongoose = require("mongoose");
+const path = require("path");
 require("dotenv").config({
-  path: require("path").resolve(__dirname, "../../.env")
+  path: path.resolve(__dirname, "../../.env")
 });
 
-const mongoose = require("mongoose");
-const crypto = require("crypto");
 const AuditLog = require("../models/AuditLog");
 
 const GENESIS_HASH = "TRUSTVAULTX_AUDIT_GENESIS";
+const INTEGRITY_VERSION = 2;
 
-function calculateHash(data, secret) {
+const createHash = (data, secret) => {
   return crypto
     .createHmac("sha256", secret)
     .update(JSON.stringify(data))
     .digest("hex");
-}
+};
 
-async function verifyAuditLogs() {
+const verifyAuditLogs = async () => {
   try {
     const secret = process.env.AUDIT_LOG_SECRET;
 
-    if (!secret) {
-      throw new Error("AUDIT_LOG_SECRET is missing from .env");
+    if (!secret || secret === "replace_with_a_random_secret") {
+      throw new Error("A valid AUDIT_LOG_SECRET is required");
+    }
+
+    if (!process.env.MONGO_URI) {
+      throw new Error("MONGO_URI is missing from server/.env");
     }
 
     await mongoose.connect(process.env.MONGO_URI);
 
-    const records = await AuditLog.find({
+    console.log("Connected to MongoDB.");
+
+    const legacyCount = await AuditLog.countDocuments({
       integrityVersion: 1
+    });
+
+    console.log(`Legacy version 1 records: ${legacyCount}`);
+    console.log("Legacy records are preserved but cannot be verified with the new secret.");
+
+    const records = await AuditLog.find({
+      integrityVersion: INTEGRITY_VERSION
     })
       .sort({ sequence: 1 })
       .lean();
 
     if (records.length === 0) {
-      console.log("No integrity-protected audit records found.");
+      console.log("\nNo version 2 audit records found.");
+      console.log("Perform an application action to create a new audit record.");
       return;
     }
 
+    console.log(`\nVerifying ${records.length} version 2 records...\n`);
+
     let previousHash = GENESIS_HASH;
+    let previousSequence = null;
     let allValid = true;
-    let tamperingDetected = false;
 
-    console.log(`Checking ${records.length} audit records...\n`);
-
-    for (let i = 0; i < records.length; i++) {
-      const record = records[i];
+    for (const record of records) {
+      const expectedSequence =
+        previousSequence === null
+          ? record.sequence
+          : previousSequence + 1;
 
       const logData = {
         sequence: record.sequence,
@@ -57,83 +76,54 @@ async function verifyAuditLogs() {
         outcome: record.outcome,
         createdAt: record.createdAt.toISOString(),
         previousHash: record.previousHash,
-        integrityVersion: record.integrityVersion
+        integrityVersion: INTEGRITY_VERSION
       };
 
-      const calculatedHash = calculateHash(logData, secret);
+      const calculatedHash = createHash(logData, secret);
 
-      // Check sequence, chain link and original HMAC
-      const sequenceValid = record.sequence === i + 1;
-      const linkValid = record.previousHash === previousHash;
+      let recordValid = true;
 
-      const hashValid =
-        /^[a-f0-9]{64}$/i.test(record.hash || "") &&
-        calculatedHash === record.hash;
-
-      // Simulate changing data in memory only
-      if (i === 0) {
-        const tamperedData = {
-          ...logData,
-          outcome:
-            logData.outcome === "SUCCESS"
-              ? "FAILURE"
-              : "SUCCESS"
-        };
-
-        const tamperedHash = calculateHash(tamperedData, secret);
-
-        if (tamperedHash !== record.hash) {
-          tamperingDetected = true;
-          console.log("Tampering simulation: DETECTED");
-          console.log("Modified data does not match the stored HMAC.\n");
-        } else {
-          console.log("Tampering simulation: NOT DETECTED");
-          allValid = false;
-        }
+      if (record.sequence !== expectedSequence) {
+        console.log(`Record ${record.sequence}: FAILED - Sequence gap`);
+        recordValid = false;
       }
 
-      if (!sequenceValid || !linkValid || !hashValid) {
-        allValid = false;
+      if (record.previousHash !== previousHash) {
+        console.log(`Record ${record.sequence}: FAILED - Previous hash mismatch`);
+        recordValid = false;
+      }
 
-        console.log(`Record ${record.sequence}: FAILED`);
+      if (record.hash !== calculatedHash) {
+        console.log(`Record ${record.sequence}: FAILED - HMAC verification failed`);
+        recordValid = false;
+      }
 
-        if (!sequenceValid) {
-          console.log(" - Sequence number mismatch");
-        }
-
-        if (!linkValid) {
-          console.log(" - Previous hash mismatch");
-        }
-
-        if (!hashValid) {
-          console.log(" - HMAC verification failed");
-        }
-      } else {
+      if (recordValid) {
         console.log(`Record ${record.sequence}: VALID`);
+      } else {
+        allValid = false;
       }
 
       previousHash = record.hash;
+      previousSequence = record.sequence;
     }
 
-    console.log("\n----------------------------");
+    console.log("\n------------------------------");
 
-    if (allValid && tamperingDetected) {
-      console.log("AUDIT LOG VERIFICATION PASSED");
-      console.log("All original records are valid.");
-      console.log("Simulated tampering was successfully detected.");
+    if (allValid) {
+      console.log("VERSION 2 AUDIT LOG VERIFICATION PASSED");
+      console.log("All version 2 records passed integrity checks.");
     } else {
-      console.log("AUDIT LOG VERIFICATION FAILED");
-      console.log("Please check the integrity verification results.");
+      console.log("VERSION 2 AUDIT LOG VERIFICATION FAILED");
+      console.log("Please inspect the failed records.");
     }
 
   } catch (error) {
     console.error("Verification error:", error.message);
     process.exitCode = 1;
   } finally {
-    if (mongoose.connection.readyState !== 0) {
-      await mongoose.disconnect();
-    }
+    await mongoose.disconnect();
   }
-}
+};
 
 verifyAuditLogs();
